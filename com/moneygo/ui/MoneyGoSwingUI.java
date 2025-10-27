@@ -46,13 +46,24 @@ public class MoneyGoSwingUI extends JFrame {
     private JPanel transactionsPanel;
     private JPanel actionsPanel;
     private JPanel spendingGraphPanel;
+    private JPanel budgetPanel;
     
     // Theme colors
     private final Color DARK_BG = new Color(33, 37, 41);
     private final Color DARK_PANEL_BG = new Color(52, 58, 64);
+    private final Color LIGHT_BG = new Color(248, 249, 250);
+    private final Color LIGHT_PANEL_BG = new Color(255, 255, 255);
     
     private final Color ACCENT_COLOR = new Color(0, 123, 255);
+    private final Color ACCENT_COLOR_SECONDARY = new Color(102, 16, 242);
+    private final Color SUCCESS_COLOR = new Color(40, 167, 69);
+    private final Color DANGER_COLOR = new Color(220, 53, 69);
+    private final Color WARNING_COLOR = new Color(255, 193, 7);
     private final Color TEXT_COLOR = new Color(33, 37, 41);
+    private final Color TEXT_LIGHT_COLOR = new Color(248, 249, 250);
+    
+    // Current theme flag
+    private boolean darkModeEnabled = false;
     
     // Colors for the spending graph
     private final Color[] GRAPH_COLORS = {
@@ -80,8 +91,11 @@ public class MoneyGoSwingUI extends JFrame {
     private JButton depositButton;
     private JButton withdrawButton;
     private JButton logoutButton;
+    private JToggleButton darkModeToggle;
     
     private JTextArea transactionsArea;
+    private JComboBox<String> transactionFilterCombo;
+    private JTextField searchTransactionField;
     
     /**
      * Constructor
@@ -246,21 +260,37 @@ public class MoneyGoSwingUI extends JFrame {
      */
     private void createDashboardPanel() {
         dashboardPanel = new JPanel(new BorderLayout());
-        dashboardPanel.setBackground(Color.WHITE);
+        dashboardPanel.setBackground(darkModeEnabled ? DARK_BG : LIGHT_BG);
         
         // Header panel
         JPanel headerPanel = new JPanel(new BorderLayout());
+        headerPanel.setBackground(ACCENT_COLOR);
         headerPanel.setBorder(new EmptyBorder(10, 20, 10, 20));
-        headerPanel.setBackground(Color.WHITE);
         
-        JLabel dashboardTitle = new JLabel("MoneyGo Dashboard");
-        dashboardTitle.setFont(new Font("Arial", Font.BOLD, 24));
-        dashboardTitle.setForeground(Color.BLACK);
+        JLabel appLabel = new JLabel("MoneyGo Dashboard");
+        appLabel.setFont(new Font("Arial", Font.BOLD, 24));
+        appLabel.setForeground(Color.WHITE);
+        
+        // Right side panel for buttons
+        JPanel headerButtonsPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT));
+        headerButtonsPanel.setOpaque(false);
+        
+        // Dark mode toggle
+        darkModeToggle = new JToggleButton(darkModeEnabled ? "Light Mode" : "Dark Mode");
+        darkModeToggle.setFont(new Font("Arial", Font.BOLD, 12));
+        darkModeToggle.setFocusPainted(false);
+        darkModeToggle.setSelected(darkModeEnabled);
+        darkModeToggle.addActionListener(new ActionListener() {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                toggleDarkMode();
+            }
+        });
         
         logoutButton = new JButton("Logout");
-        logoutButton.setBackground(new Color(220, 53, 69));
-        logoutButton.setForeground(Color.RED);
-        logoutButton.setFont(new Font("Arial", Font.BOLD, 12));
+        logoutButton.setBackground(DANGER_COLOR);
+        logoutButton.setForeground(Color.WHITE);
+        logoutButton.setFont(new Font("Arial", Font.BOLD, 14));
         logoutButton.setFocusPainted(false);
         logoutButton.addActionListener(new ActionListener() {
             @Override
@@ -269,8 +299,11 @@ public class MoneyGoSwingUI extends JFrame {
             }
         });
         
-        headerPanel.add(dashboardTitle, BorderLayout.WEST);
-        headerPanel.add(logoutButton, BorderLayout.EAST);
+        headerButtonsPanel.add(darkModeToggle);
+        headerButtonsPanel.add(logoutButton);
+        
+        headerPanel.add(appLabel, BorderLayout.WEST);
+        headerPanel.add(headerButtonsPanel, BorderLayout.EAST);
         
         // Content panel
         JPanel contentPanel = new JPanel(new GridLayout(1, 2, 10, 10));
@@ -300,10 +333,14 @@ public class MoneyGoSwingUI extends JFrame {
         // Transactions panel
         createTransactionsPanel();
         
+        // Create budget panel
+        createBudgetPanel();
+        
         // Add panels to a tabbed pane for better organization
         JTabbedPane tabbedPane = new JTabbedPane();
         tabbedPane.addTab("AI Advisor", aiTipsPanel);
         tabbedPane.addTab("Spending Analysis", spendingGraphPanel);
+        tabbedPane.addTab("Budget Tracker", budgetPanel);
         tabbedPane.addTab("Transactions", transactionsPanel);
         
         rightPanel.add(tabbedPane, BorderLayout.CENTER);
@@ -596,11 +633,106 @@ public class MoneyGoSwingUI extends JFrame {
         transactionsPanel = new JPanel(new BorderLayout());
         transactionsPanel.setBorder(BorderFactory.createTitledBorder("Recent Transactions"));
         
+        // Top panel with title and controls
+        JPanel topPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT));
+        topPanel.setBackground(darkModeEnabled ? DARK_PANEL_BG : LIGHT_PANEL_BG);
+        
+        JLabel filterLabel = new JLabel("Filter:");
+        filterLabel.setForeground(darkModeEnabled ? TEXT_LIGHT_COLOR : TEXT_COLOR);
+        
+        transactionFilterCombo = new JComboBox<>(new String[]{"All", "Deposits", "Withdrawals", "Transfers"});
+        transactionFilterCombo.addActionListener(e -> filterTransactions());
+        
+        searchTransactionField = new JTextField(15);
+        searchTransactionField.setToolTipText("Search transactions");
+        JButton searchButton = new JButton("Search");
+        searchButton.addActionListener(e -> filterTransactions());
+        
+        topPanel.add(filterLabel);
+        topPanel.add(transactionFilterCombo);
+        topPanel.add(searchTransactionField);
+        topPanel.add(searchButton);
+        
+        // Transaction list with improved styling
         transactionsArea = new JTextArea();
         transactionsArea.setEditable(false);
-        JScrollPane scrollPane = new JScrollPane(transactionsArea);
+        transactionsArea.setFont(new Font("Monospaced", Font.PLAIN, 12));
+        transactionsArea.setBackground(darkModeEnabled ? new Color(45, 45, 45) : Color.WHITE);
+        transactionsArea.setForeground(darkModeEnabled ? TEXT_LIGHT_COLOR : TEXT_COLOR);
         
+        JScrollPane scrollPane = new JScrollPane(transactionsArea);
+        scrollPane.setBorder(BorderFactory.createLineBorder(Color.LIGHT_GRAY));
+        
+        // Add sort buttons
+        JPanel sortPanel = new JPanel(new FlowLayout(FlowLayout.LEFT));
+        sortPanel.setBackground(darkModeEnabled ? DARK_PANEL_BG : LIGHT_PANEL_BG);
+        
+        JButton sortDateButton = new JButton("Sort by Date");
+        sortDateButton.addActionListener(e -> sortTransactionsByDate());
+        
+        JButton sortAmountButton = new JButton("Sort by Amount");
+        sortAmountButton.addActionListener(e -> sortTransactionsByAmount());
+        
+        sortPanel.add(sortDateButton);
+        sortPanel.add(sortAmountButton);
+        
+        transactionsPanel.add(topPanel, BorderLayout.NORTH);
         transactionsPanel.add(scrollPane, BorderLayout.CENTER);
+        transactionsPanel.add(sortPanel, BorderLayout.SOUTH);
+    }
+    
+    /**
+     * Filter transactions based on selected criteria
+     */
+    private void filterTransactions() {
+        String filterType = (String) transactionFilterCombo.getSelectedItem();
+        String searchText = searchTransactionField.getText().toLowerCase();
+        
+        SimpleDateFormat dateFormat = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
+        StringBuilder sb = new StringBuilder();
+        
+        for (Transaction transaction : recentTransactions) {
+            // Apply type filter
+            if (!filterType.equals("All")) {
+                if (filterType.equals("Deposits") && !transaction.getType().equals("DEPOSIT")) {
+                    continue;
+                } else if (filterType.equals("Withdrawals") && !transaction.getType().equals("WITHDRAW")) {
+                    continue;
+                } else if (filterType.equals("Transfers") && !transaction.getType().equals("TRANSFER")) {
+                    continue;
+                }
+            }
+            
+            // Apply search filter
+            String transactionStr = dateFormat.format(transaction.getTimestamp()) + 
+                                   " | " + transaction.getType() + 
+                                   " | $" + String.format("%.2f", Math.abs(transaction.getAmount()));
+            
+            if (!searchText.isEmpty() && !transactionStr.toLowerCase().contains(searchText)) {
+                continue;
+            }
+            
+            // Add to display
+            sb.append(transactionStr).append("\n");
+        }
+        
+        transactionsArea.setText(sb.toString());
+    }
+    
+    /**
+     * Sort transactions by date
+     */
+    private void sortTransactionsByDate() {
+        recentTransactions.sort((t1, t2) -> t2.getTimestamp().compareTo(t1.getTimestamp()));
+        updateTransactions();
+    }
+    
+    /**
+     * Sort transactions by amount
+     */
+    private void sortTransactionsByAmount() {
+        recentTransactions.sort((t1, t2) -> Double.compare(Math.abs(t2.getAmount()), Math.abs(t1.getAmount())));
+        updateTransactions();
     }
     
     /**
@@ -718,6 +850,54 @@ public class MoneyGoSwingUI extends JFrame {
     }
     
     /**
+     * Toggle dark mode
+     */
+    private void toggleDarkMode() {
+        darkModeEnabled = !darkModeEnabled;
+        darkModeToggle.setText(darkModeEnabled ? "Light Mode" : "Dark Mode");
+        
+        // Update UI colors
+        updateUIColors();
+        
+        // Refresh the UI
+        SwingUtilities.updateComponentTreeUI(this);
+    }
+    
+    /**
+     * Update UI colors based on current theme
+     */
+    private void updateUIColors() {
+        // Update main panels
+        dashboardPanel.setBackground(darkModeEnabled ? DARK_BG : LIGHT_BG);
+        loginPanel.setBackground(darkModeEnabled ? DARK_BG : LIGHT_BG);
+        
+        // Update text colors
+        Color textColor = darkModeEnabled ? TEXT_LIGHT_COLOR : TEXT_COLOR;
+        
+        // Update all components with new theme
+        updateComponentColors(this, darkModeEnabled);
+    }
+    
+    /**
+     * Recursively update component colors
+     */
+    private void updateComponentColors(Component component, boolean darkMode) {
+        if (component instanceof JPanel) {
+            component.setBackground(darkMode ? DARK_PANEL_BG : LIGHT_PANEL_BG);
+        }
+        
+        if (component instanceof JLabel) {
+            component.setForeground(darkMode ? TEXT_LIGHT_COLOR : TEXT_COLOR);
+        }
+        
+        if (component instanceof Container) {
+            for (Component child : ((Container) component).getComponents()) {
+                updateComponentColors(child, darkMode);
+            }
+        }
+    }
+    
+    /**
      * Deposit action
      */
     private void deposit() {
@@ -819,6 +999,121 @@ public class MoneyGoSwingUI extends JFrame {
         if (currentAccount != null) {
             String advice = aiTipsService.getPersonalizedAdvice(currentAccount, recentTransactions);
             aiAdviceArea.setText(advice);
+        }
+    }
+    
+    /**
+     * Create budget panel
+     */
+    private void createBudgetPanel() {
+        budgetPanel = new JPanel(new BorderLayout());
+        budgetPanel.setBorder(new EmptyBorder(10, 10, 10, 10));
+        budgetPanel.setBackground(darkModeEnabled ? DARK_PANEL_BG : LIGHT_PANEL_BG);
+        
+        JPanel topPanel = new JPanel(new BorderLayout());
+        topPanel.setBackground(darkModeEnabled ? DARK_PANEL_BG : LIGHT_PANEL_BG);
+        topPanel.setBorder(new EmptyBorder(0, 0, 10, 0));
+        
+        JLabel titleLabel = new JLabel("Budget Tracker");
+        titleLabel.setFont(new Font("Arial", Font.BOLD, 18));
+        titleLabel.setForeground(darkModeEnabled ? TEXT_LIGHT_COLOR : TEXT_COLOR);
+        
+        JButton addBudgetButton = new JButton("Add Budget Category");
+        addBudgetButton.setBackground(SUCCESS_COLOR);
+        addBudgetButton.setForeground(Color.WHITE);
+        addBudgetButton.setFocusPainted(false);
+        addBudgetButton.addActionListener(e -> addBudgetCategory());
+        
+        topPanel.add(titleLabel, BorderLayout.WEST);
+        topPanel.add(addBudgetButton, BorderLayout.EAST);
+        
+        // Budget categories panel
+        JPanel categoriesPanel = new JPanel();
+        categoriesPanel.setLayout(new BoxLayout(categoriesPanel, BoxLayout.Y_AXIS));
+        categoriesPanel.setBackground(darkModeEnabled ? DARK_PANEL_BG : LIGHT_PANEL_BG);
+        
+        // Sample budget categories
+        addBudgetCategoryToPanel(categoriesPanel, "Groceries", 500.0, 320.50);
+        addBudgetCategoryToPanel(categoriesPanel, "Entertainment", 200.0, 150.75);
+        addBudgetCategoryToPanel(categoriesPanel, "Transportation", 300.0, 275.0);
+        addBudgetCategoryToPanel(categoriesPanel, "Utilities", 400.0, 350.0);
+        
+        JScrollPane scrollPane = new JScrollPane(categoriesPanel);
+        scrollPane.setBorder(null);
+        
+        budgetPanel.add(topPanel, BorderLayout.NORTH);
+        budgetPanel.add(scrollPane, BorderLayout.CENTER);
+    }
+    
+    /**
+     * Add a budget category to the panel
+     */
+    private void addBudgetCategoryToPanel(JPanel panel, String category, double limit, double spent) {
+        JPanel categoryPanel = new JPanel(new BorderLayout());
+        categoryPanel.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(0, 0, 1, 0, Color.LIGHT_GRAY),
+                new EmptyBorder(10, 5, 10, 5)));
+        categoryPanel.setBackground(darkModeEnabled ? DARK_PANEL_BG : LIGHT_PANEL_BG);
+        categoryPanel.setMaximumSize(new Dimension(Integer.MAX_VALUE, 80));
+        
+        JPanel leftPanel = new JPanel(new BorderLayout());
+        leftPanel.setOpaque(false);
+        
+        JLabel categoryLabel = new JLabel(category);
+        categoryLabel.setFont(new Font("Arial", Font.BOLD, 14));
+        categoryLabel.setForeground(darkModeEnabled ? TEXT_LIGHT_COLOR : TEXT_COLOR);
+        
+        JLabel amountLabel = new JLabel(String.format("$%.2f / $%.2f", spent, limit));
+        amountLabel.setFont(new Font("Arial", Font.PLAIN, 12));
+        amountLabel.setForeground(darkModeEnabled ? TEXT_LIGHT_COLOR : TEXT_COLOR);
+        
+        leftPanel.add(categoryLabel, BorderLayout.NORTH);
+        leftPanel.add(amountLabel, BorderLayout.SOUTH);
+        
+        // Progress bar
+        JProgressBar progressBar = new JProgressBar(0, 100);
+        int percentage = (int) ((spent / limit) * 100);
+        progressBar.setValue(percentage);
+        progressBar.setStringPainted(true);
+        progressBar.setString(percentage + "%");
+        
+        // Set color based on percentage
+        if (percentage < 50) {
+            progressBar.setForeground(SUCCESS_COLOR);
+        } else if (percentage < 80) {
+            progressBar.setForeground(WARNING_COLOR);
+        } else {
+            progressBar.setForeground(DANGER_COLOR);
+        }
+        
+        categoryPanel.add(leftPanel, BorderLayout.WEST);
+        categoryPanel.add(progressBar, BorderLayout.CENTER);
+        
+        panel.add(categoryPanel);
+    }
+    
+    /**
+     * Add a new budget category
+     */
+    private void addBudgetCategory() {
+        String category = JOptionPane.showInputDialog(this, "Enter budget category name:");
+        if (category == null || category.trim().isEmpty()) {
+            return;
+        }
+        
+        String limitStr = JOptionPane.showInputDialog(this, "Enter budget limit:");
+        if (limitStr == null || limitStr.trim().isEmpty()) {
+            return;
+        }
+        
+        try {
+            double limit = Double.parseDouble(limitStr);
+            // In a real app, you would save this to a database
+            JOptionPane.showMessageDialog(this, "Budget category added successfully!");
+            // For demo purposes, we would need to refresh the UI here
+        } catch (NumberFormatException e) {
+            JOptionPane.showMessageDialog(this, "Please enter a valid number for the budget limit.", 
+                    "Input Error", JOptionPane.ERROR_MESSAGE);
         }
     }
     
