@@ -1,0 +1,500 @@
+package com.moneygo.app;
+
+import com.moneygo.model.Account;
+import com.moneygo.model.Transaction;
+import com.moneygo.service.BankingService;
+import com.moneygo.service.InsufficientFundsException;
+
+import java.util.List;
+import java.util.Scanner;
+
+public class MoneyGoApp {
+    private static Scanner scanner = new Scanner(System.in);
+    private static BankingService bankingService = new BankingService();
+    private static Account loggedInAccount = null;
+
+    public static void main(String[] args) {
+        System.out.println("--- Welcome to MoneyGo Banking Simulation ---");
+        
+        if (initialUserFlow()) {
+            showCustomerTerminal();
+        } else {
+            System.out.println("Exiting application.");
+        }
+    }
+
+    private static boolean initialUserFlow() {
+        int choice = -1;
+        while (choice != 3) {
+            System.out.println("\n--- Select an Option ---");
+            System.out.println("1. Existing User Login");
+            System.out.println("2. Create New Account");
+            System.out.println("3. Exit");
+            System.out.print("Enter choice: ");
+
+            try {
+                choice = Integer.parseInt(scanner.nextLine());
+                switch (choice) {
+                    case 1:
+                        return login();
+                    case 2:
+                        return createAccount();
+                    case 3:
+                        System.out.println("Goodbye!");
+                        return false;
+                    default:
+                        System.out.println("Invalid choice. Please try again.");
+                }
+            } catch (NumberFormatException e) {
+                System.out.println("Invalid input. Please enter a number.");
+            }
+        }
+        return false;
+    }
+
+    private static boolean login() {
+        System.out.print("Enter Username (Account Number): ");
+        String accNum = scanner.nextLine();
+        
+        System.out.print("Enter Password: ");
+        String password = scanner.nextLine();
+
+        loggedInAccount = bankingService.authenticate(accNum, password);
+        
+        if (loggedInAccount != null) {
+            System.out.println("\nLogin Successful. Welcome, " + loggedInAccount.getCustomerName() + "!");
+            return true;
+        }
+        System.err.println("Login failed. Invalid username or password.");
+        return false;
+    }
+
+    private static boolean createAccount() {
+        System.out.println("\n--- New Account Creation ---");
+        System.out.print("Choose a Username (must be unique): ");
+        String username = scanner.nextLine();
+        
+        System.out.print("Choose a Password (4+ chars): ");
+        String password = scanner.nextLine();
+
+        loggedInAccount = bankingService.createNewAccount(username, password);
+        
+        if (loggedInAccount != null) {
+            System.out.println("\nAccount Created Successfully. Welcome, " + loggedInAccount.getCustomerName() + "!");
+            return true;
+        }
+        System.err.println("Account creation failed. Username might be taken or password too short.");
+        return false;
+    }
+
+    private static void showCustomerTerminal() {
+        int choice = -1;
+        while (choice != 5) {
+            System.out.println("\n--- Customer Terminal ---");
+            System.out.println("1. Send Money (Transfer)");
+            System.out.println("2. Withdraw Money");
+            System.out.println("3. Get Balance");
+            System.out.println("4. View Transaction History");
+            System.out.println("5. Logout");
+            System.out.print("Enter choice: ");
+
+            try {
+                choice = Integer.parseInt(scanner.nextLine());
+                switch (choice) {
+                    case 1:
+                        handleTransfer();
+                        break;
+                    case 2:
+                        handleWithdraw();
+                        break;
+                    case 3:
+                        viewBalance();
+                        break;
+                    case 4:
+                        viewHistory();
+                        break;
+                    case 5:
+                        System.out.println("Thank you for using MoneyGo. Logging out.");
+                        break;
+                    default:
+                        System.out.println("Invalid choice. Please try again.");
+                }
+            } catch (NumberFormatException e) {
+                System.out.println("Invalid input. Please enter a number.");
+            }
+        }
+    }
+
+    private static void viewBalance() {
+        Account currentAccount = bankingService.findAccount(loggedInAccount.getAccountNumber());
+        if (currentAccount != null) {
+            System.out.println("\n[BALANCE] Current Balance for " + currentAccount.getCustomerName() + 
+                               ": ₹" + String.format("%.2f", currentAccount.getBalance()));
+        }
+    }
+
+    private static void handleTransfer() {
+        System.out.println("\n--- Send Money (Transfer) ---");
+        System.out.print("Enter Receiver Username (Account Number): ");
+        String receiverAccNum = scanner.nextLine();
+
+        System.out.print("Enter Amount to Transfer: ");
+        double amount;
+        
+        try {
+            amount = Double.parseDouble(scanner.nextLine());
+        } catch (NumberFormatException e) {
+            System.err.println("Transfer failed: Invalid amount entered.");
+            return;
+        }
+
+        try {
+            bankingService.transferMoney(loggedInAccount, receiverAccNum, amount);
+        } catch (InsufficientFundsException e) {
+            System.err.println("Transfer failed: " + e.getMessage());
+        } catch (IllegalArgumentException e) {
+            System.err.println("Transfer failed: " + e.getMessage());
+        } catch (Exception e) {
+            System.err.println("An unexpected error occurred during transfer: " + e.getMessage());
+        }
+    }
+
+    private static void handleWithdraw() {
+        System.out.println("\n--- Withdraw Money ---");
+        System.out.print("Enter Amount to Withdraw: ");
+        double amount;
+        
+        try {
+            amount = Double.parseDouble(scanner.nextLine());
+        } catch (NumberFormatException e) {
+            System.err.println("Withdrawal failed: Invalid amount entered.");
+            return;
+        }
+
+        try {
+            bankingService.withdrawMoney(loggedInAccount, amount);
+        } catch (InsufficientFundsException e) {
+            System.err.println("Withdrawal failed: " + e.getMessage());
+        } catch (IllegalArgumentException e) {
+            System.err.println("Withdrawal failed: " + e.getMessage());
+        } catch (Exception e) {
+            System.err.println("An unexpected error occurred during withdrawal: " + e.getMessage());
+        }
+    }
+    
+    private static void viewHistory() {
+        System.out.println("\n--- Transaction History ---");
+        List<Transaction> history = bankingService.getTransactionHistory(loggedInAccount.getAccountNumber());
+        
+        if (history.isEmpty()) {
+            System.out.println("No transactions found.");
+            return;
+        }
+
+        // --- CHANGE APPLIED HERE ---
+        history.forEach(t -> System.out.println(t.getDisplayForUser(loggedInAccount.getAccountNumber())));
+    }
+}
+
+
+package com.moneygo.model;
+
+import com.moneygo.service.InsufficientFundsException;
+import java.io.Serializable;
+
+public class Account implements Serializable {
+    
+    private final String accountNumber;
+    private final String customerName;
+    private final String hashedPassword;
+    private double balance;
+
+    public static final String DELIMITER = "|"; 
+
+    public Account(String accountNumber, String customerName, String hashedPassword, double balance) {
+        this.accountNumber = accountNumber;
+        this.customerName = customerName;
+        this.hashedPassword = hashedPassword;
+        this.balance = balance;
+    }
+
+    public void withdraw(double amount) throws InsufficientFundsException {
+        if (amount <= 0) {
+            throw new IllegalArgumentException("Withdrawal amount must be positive.");
+        }
+        if (this.balance < amount) {
+            throw new InsufficientFundsException(
+                "Insufficient funds. Current balance: $" + String.format("%.2f", this.balance)
+            );
+        }
+        this.balance -= amount;
+    }
+
+    public void deposit(double amount) {
+        if (amount <= 0) {
+            throw new IllegalArgumentException("Deposit amount must be positive.");
+        }
+        this.balance += amount;
+    }
+
+    @Override
+    public String toString() {
+        return accountNumber + DELIMITER + 
+               customerName + DELIMITER + 
+               hashedPassword + DELIMITER + 
+               String.format("%.2f", balance);
+    }
+
+    public String getAccountNumber() {
+        return accountNumber;
+    }
+
+    public String getCustomerName() {
+        return customerName;
+    }
+
+    public String getHashedPassword() {
+        return hashedPassword;
+    }
+
+    public double getBalance() {
+        return balance;
+    }
+}
+
+
+
+package com.moneygo.model;
+
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+
+public class Transaction {
+    
+    private final LocalDateTime timestamp;
+    private final String senderAccount;
+    private final String receiverAccount;
+    private final double amount;
+    private final String type;
+
+    public static final String DELIMITER = "|";
+    private static final DateTimeFormatter FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+
+    public Transaction(String senderAccount, String receiverAccount, double amount, String type) {
+        this.timestamp = LocalDateTime.now();
+        this.senderAccount = senderAccount;
+        this.receiverAccount = receiverAccount;
+        this.amount = amount;
+        this.type = type;
+    }
+    
+    private Transaction(LocalDateTime timestamp, String senderAccount, String receiverAccount, double amount, String type) {
+        this.timestamp = timestamp;
+        this.senderAccount = senderAccount;
+        this.receiverAccount = receiverAccount;
+        this.amount = amount;
+        this.type = type;
+    }
+
+    public static Transaction fromFileString(String line) {
+        String[] parts = line.split("\\" + DELIMITER);
+        if (parts.length != 5) {
+            throw new IllegalArgumentException("Invalid transaction log format.");
+        }
+        
+        LocalDateTime time = LocalDateTime.parse(parts[0], FORMATTER);
+        String sender = parts[1];
+        String receiver = parts[2];
+        double amount = Double.parseDouble(parts[3]);
+        String type = parts[4];
+        
+        return new Transaction(time, sender, receiver, amount, type);
+    }
+
+    @Override
+    public String toString() {
+        return timestamp.format(FORMATTER) + DELIMITER + 
+               senderAccount + DELIMITER + 
+               receiverAccount + DELIMITER + 
+               String.format("%.2f", amount) + DELIMITER + 
+               type;
+    }
+
+    /**
+     * Generates a display string specific to the user viewing the history.
+     */
+    public String getDisplayForUser(String loggedInAccountNum) {
+        String time = timestamp.format(FORMATTER);
+        
+        if (type.equals("TRANSFER_OUT")) {
+            // Logged-in user was the sender
+            return String.format("%s | SENT ₹%.2f to %s", time, amount, receiverAccount);
+        } 
+        
+        if (type.equals("TRANSFER_IN")) {
+            // Logged-in user was the receiver
+            return String.format("%s | RECEIVED ₹%.2f from %s", time, amount, senderAccount);
+        }
+
+        if (type.equals("WITHDRAW")) {
+             // Withdrawal transaction
+             return String.format("%s | WITHDREW ₹%.2f", time, amount);
+        }
+        
+        // SETUP or other misc.
+        return String.format("%s | System Action: ₹%.2f (Type: %s)", time, amount, type);
+    }
+    
+    public String getAccountNumber() {
+        return senderAccount;
+    }
+
+    public String getReceiverAccount() {
+        return receiverAccount;
+    }
+}
+
+
+
+package com.moneygo.service;
+
+import com.moneygo.model.Account;
+import com.moneygo.model.Transaction;
+import com.moneygo.util.FileHandler;
+import com.moneygo.util.HashingUtility;
+
+import java.util.List;
+import java.util.Random;
+
+public class BankingService {
+    
+    private List<Account> accounts;
+
+    public BankingService() {
+        this.accounts = FileHandler.loadAccounts();
+        
+        if (accounts.isEmpty()) {
+            setupInitialAccounts();
+        }
+    }
+    
+    private void setupInitialAccounts() {
+        System.out.println("Setting up initial team accounts...");
+        String defaultPassHash = HashingUtility.hashPassword("pass123"); 
+        
+        addAccount("Arjun", "Arjun Prasad", defaultPassHash, 100000.00);
+        addAccount("Kasi", "Kashinath R Krishna", defaultPassHash, 100000.00);
+        addAccount("Kannan", "Kannan Ramanan", defaultPassHash, 6.00);
+        addAccount("Jeevan", "Jeevan Krishnan", defaultPassHash, 9.00);
+        addAccount("Devanandha", "Devanandha S", defaultPassHash, 10000.00);
+        addAccount("Neehara", "Neehara Anil KK", defaultPassHash, 10001.00);
+        
+        FileHandler.saveAccounts(accounts);
+    }
+    
+    private void addAccount(String accNum, String name, String hash, double balance) {
+        Account newAcc = new Account(accNum, name, hash, balance);
+        accounts.add(newAcc);
+        FileHandler.appendTransaction(new Transaction(accNum, "N/A", balance, "SETUP"));
+    }
+
+    public Account authenticate(String accountNumber, String password) {
+        String providedHash = HashingUtility.hashPassword(password);
+        if (providedHash == null) {
+            return null;
+        }
+        
+        for (Account acc : accounts) {
+            if (acc.getAccountNumber().equalsIgnoreCase(accountNumber) && acc.getHashedPassword().equals(providedHash)) {
+                return acc;
+            }
+        }
+        return null;
+    }
+    
+    public Account createNewAccount(String username, String rawPassword) {
+        if (findAccount(username) != null) {
+            return null; 
+        }
+        
+        if (rawPassword.length() < 4) {
+             System.err.println("Password must be at least 4 characters.");
+             return null;
+        }
+        
+        String newHash = HashingUtility.hashPassword(rawPassword);
+        Account newAccount = new Account(username, username + " Customer", newHash, 0.00); 
+        
+        this.accounts.add(newAccount);
+        FileHandler.saveAccounts(this.accounts);
+        FileHandler.appendTransaction(new Transaction(username, "N/A", 0.00, "SETUP_NEW"));
+        
+        return newAccount;
+    }
+
+    public void transferMoney(Account sender, String receiverAccountNumber, double amount) 
+            throws InsufficientFundsException, IllegalArgumentException {
+
+        if (amount <= 0) {
+            throw new IllegalArgumentException("Transfer amount must be positive.");
+        }
+        if (sender.getAccountNumber().equalsIgnoreCase(receiverAccountNumber)) {
+            throw new IllegalArgumentException("Cannot transfer money to yourself.");
+        }
+        
+        Account receiver = findAccount(receiverAccountNumber);
+        if (receiver == null) {
+            throw new IllegalArgumentException("Receiver account number not found.");
+        }
+        
+        sender.withdraw(amount);
+
+        receiver.deposit(amount);
+
+        FileHandler.saveAccounts(this.accounts);
+
+        FileHandler.appendTransaction(new Transaction(sender.getAccountNumber(), receiver.getAccountNumber(), amount, "TRANSFER_OUT"));
+        FileHandler.appendTransaction(new Transaction(receiver.getAccountNumber(), sender.getAccountNumber(), amount, "TRANSFER_IN"));
+        
+        System.out.println("Transfer of ₹" + String.format("%.2f", amount) + " successful.");
+    }
+
+    public void withdrawMoney(Account account, double amount) throws InsufficientFundsException, IllegalArgumentException {
+        if (amount <= 0) {
+             throw new IllegalArgumentException("Withdrawal amount must be positive.");
+        }
+        
+        account.withdraw(amount);
+        FileHandler.saveAccounts(this.accounts);
+        FileHandler.appendTransaction(new Transaction(account.getAccountNumber(), "N/A", amount, "WITHDRAW"));
+        
+        System.out.println("Withdrawal of ₹" + String.format("%.2f", amount) + " successful.");
+    }
+
+
+    public Account findAccount(String accountNumber) {
+        for (Account acc : accounts) {
+            if (acc.getAccountNumber().equalsIgnoreCase(accountNumber)) {
+                return acc;
+            }
+        }
+        return null;
+    }
+    
+    public List<Transaction> getTransactionHistory(String accountNumber) {
+        return FileHandler.loadTransactionsForAccount(accountNumber);
+    }
+}
+
+package com.moneygo.service;
+
+public class InsufficientFundsException extends Exception {
+    
+    public InsufficientFundsException(String message) {
+        super(message);
+    }
+}
+
+
+
+
